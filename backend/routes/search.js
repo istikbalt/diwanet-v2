@@ -9,6 +9,7 @@ router.get("/", async (req, res) => {
   try {
     const q = (req.query.q || "").trim();
     const category = req.query.category || "";
+    const categoryId = req.query.category_id ? Number(req.query.category_id) : null;
     const city = req.query.city || "";
 
     let query = `
@@ -22,10 +23,11 @@ router.get("/", async (req, res) => {
     const params = [];
 
     if (q && q.length >= 1) {
-      query += " AND (b.business_name LIKE ? OR b.short_description LIKE ?)";
-      params.push(`%${q}%`, `%${q}%`);
+      query += " AND (b.business_name LIKE ? OR b.short_description LIKE ? OR b.city LIKE ? OR c.name LIKE ?)";
+      params.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
     }
     if (category) { query += " AND c.slug = ?"; params.push(category); }
+    if (categoryId && !Number.isNaN(categoryId)) { query += " AND b.category_id = ?"; params.push(categoryId); }
     if (city) { query += " AND b.city LIKE ?"; params.push(`%${city}%`); }
 
     const limitVal = Math.min(parseInt(req.query.limit) || 30, 30);
