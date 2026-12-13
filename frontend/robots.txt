@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://diwanet.com/sitemap.xml
+Sitemap: https://www.diwanet.com/sitemap.xml
