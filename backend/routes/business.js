@@ -5,6 +5,7 @@ const express = require("express");
 const router = express.Router();
 const crypto = require("crypto");
 const { getSession, requireAuth } = require("../middleware/auth");
+const { hashPassword } = require("../utils/password");
 
 function generateToken() {
   return crypto.randomBytes(48).toString("hex");
@@ -46,7 +47,7 @@ router.post("/register", async (req, res) => {
 
     const [userResult] = await connection.execute(
       "INSERT INTO users (first_name, last_name, email, password_hash, phone, role, status) VALUES (?, ?, ?, ?, ?, 'business_owner', 'active')",
-      [owner_first_name, owner_last_name, owner_email, owner_password, owner_phone || null]
+      [owner_first_name, owner_last_name, owner_email, hashPassword(owner_password), owner_phone || null]
     );
     const ownerUserId = userResult.insertId;
 
@@ -317,7 +318,7 @@ router.post("/:slug/report", async (req, res) => {
   const pool = req.app.locals.pool;
   const { slug } = req.params;
   const { reason, description } = req.body;
-  const session = req.session;
+  const session = await getSession(pool, req);
 
   if (!reason) {
     return res.status(400).json({ success: false, error: "Reason is required." });

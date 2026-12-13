@@ -31,8 +31,9 @@ async function seoMiddleware(req, res, next) {
         const biz = rows[0];
         const title = `${biz.business_name} · Diwanet`;
         const description = biz.short_description || `${biz.business_name} Diwanet business page.`;
-        const imageUrl = biz.logo_url || biz.cover_url || "https://diwanet.com/assets/img/logo-colored.png";
-        const pageUrl = `https://diwanet.com/b/${slug}`;
+        const baseUrl = (process.env.PUBLIC_BASE_URL || "https://diwanet.com").replace(/\/$/, "");
+        const imageUrl = biz.logo_url || biz.cover_url || `${baseUrl}/assets/img/logo-colored.png`;
+        const pageUrl = `${baseUrl}/b/${slug}`;
 
         // 2. business.html dosyasını oku
         const filePath = path.join(__dirname, "..", "..", "frontend", "business.html");

@@ -5,6 +5,7 @@ const express = require("express");
 const router = express.Router();
 const crypto = require("crypto");
 const { getSession } = require("../middleware/auth");
+const { hashPassword, verifyPassword } = require("../utils/password");
 
 function generateToken() {
   return crypto.randomBytes(48).toString("hex");
@@ -24,9 +25,10 @@ router.post("/register", async (req, res) => {
     if (existing.length > 0) {
       return res.status(400).json({ success: false, error: "Email already registered." });
     }
+    const passwordHash = hashPassword(password);
     const [result] = await pool.execute(
       "INSERT INTO users (first_name, last_name, email, password_hash, phone, role, status) VALUES (?, ?, ?, ?, ?, 'individual', 'active')",
-      [first_name, last_name, email, password, phone || null]
+      [first_name, last_name, email, passwordHash, phone || null]
     );
     const token = generateToken();
     const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
@@ -52,12 +54,21 @@ router.post("/login", async (req, res) => {
   const pool = req.app.locals.pool;
   try {
     const [users] = await pool.execute(
-      "SELECT * FROM users WHERE email = ? AND password_hash = ? LIMIT 1", [email, password]
+      "SELECT * FROM users WHERE email = ? LIMIT 1", [email]
     );
     if (!users.length) {
       return res.status(401).json({ success: false, error: "Invalid email or password." });
     }
     const user = users[0];
+    const { valid, needsRehash } = verifyPassword(password, user.password_hash);
+    if (!valid) {
+      return res.status(401).json({ success: false, error: "Invalid email or password." });
+    }
+    if (needsRehash) {
+      try {
+        await pool.execute("UPDATE users SET password_hash = ? WHERE id = ?", [hashPassword(password), user.id]);
+      } catch {}
+    }
     let business = null;
     if (user.role === "business_owner") {
       const [businesses] = await pool.execute(

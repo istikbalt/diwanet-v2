@@ -1,12 +1,14 @@
-require("dotenv").config();
+const path = require("path");
+require("dotenv").config({ path: path.join(__dirname, ".env") });
 
 const express = require("express");
-const mysql = require("mysql2/promise");
 const cors = require("cors");
-const path = require("path");
+const pool = require("./database/db");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+const UPLOADS_DIR = process.env.UPLOADS_DIR || path.join(__dirname, "..", "frontend", "uploads");
+const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || "https://diwanet.com").replace(/\/$/, "");
 
 // Middleware
 app.use(cors({
@@ -18,24 +20,13 @@ app.use(cors({
 }));
 app.use(express.json({ limit: "20mb" }));
 app.use(express.urlencoded({ extended: true, limit: "20mb" }));
+
+// Pool'u tüm route'ların ve middleware'lerin erişebileceği şekilde paylaş
+app.locals.pool = pool;
+
 app.use(require("./middleware/seo"));
 app.use(express.static(path.join(__dirname, "..", "frontend")));
-
-// Database pool
-const pool = mysql.createPool({
-  host: process.env.DB_HOST,
-  user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME,
-  port: Number(process.env.DB_PORT),
-  waitForConnections: true,
-  connectionLimit: 10,
-  queueLimit: 0,
-  ssl: { rejectUnauthorized: false }
-});
-
-// Pool'u tüm route'ların erişebileceği şekilde paylaş
-app.locals.pool = pool;
+app.use("/uploads", express.static(UPLOADS_DIR));
 
 // Routes
 app.use("/api/auth", require("./routes/auth"));
@@ -50,6 +41,7 @@ app.use("/api/search", require("./routes/search"));
 app.use("/api/profile", require("./routes/profile"));
 app.use("/api/upload", require("./routes/upload"));
 app.use("/api/messages", require("./routes/messages"));
+
 // Pretty URL route for business profiles
 app.get("/b/:slug", (req, res) => {
   res.sendFile(path.join(__dirname, "..", "frontend", "business.html"));
@@ -60,22 +52,22 @@ app.get("/sitemap.xml", async (req, res) => {
   try {
     const [businesses] = await pool.query("SELECT slug, updated_at FROM businesses WHERE status = 'published'");
     const [categories] = await pool.query("SELECT slug FROM categories WHERE status = 'active'");
-    
+
     let xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <!-- Main Pages -->
   <url>
-    <loc>https://diwanet.com/</loc>
+    <loc>${PUBLIC_BASE_URL}/</loc>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://diwanet.com/categories.html</loc>
+    <loc>${PUBLIC_BASE_URL}/categories.html</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://diwanet.com/feed.html</loc>
+    <loc>${PUBLIC_BASE_URL}/feed.html</loc>
     <changefreq>always</changefreq>
     <priority>0.7</priority>
   </url>
@@ -84,7 +76,7 @@ app.get("/sitemap.xml", async (req, res) => {
     // Categories sitemaps
     categories.forEach(c => {
       xml += `  <url>
-    <loc>https://diwanet.com/categories.html?cat=${c.slug}</loc>
+    <loc>${PUBLIC_BASE_URL}/categories.html?cat=${c.slug}</loc>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
@@ -93,9 +85,9 @@ app.get("/sitemap.xml", async (req, res) => {
 
     // Business profiles sitemaps (using modern Pretty URL structure)
     businesses.forEach(b => {
-      const date = b.updated_at ? new Date(b.updated_at).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+      const date = b.updated_at ? new Date(b.updated_at).toISOString().split("T")[0] : new Date().toISOString().split("T")[0];
       xml += `  <url>
-    <loc>https://diwanet.com/b/${b.slug}</loc>
+    <loc>${PUBLIC_BASE_URL}/b/${b.slug}</loc>
     <lastmod>${date}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
@@ -112,7 +104,12 @@ app.get("/sitemap.xml", async (req, res) => {
   }
 });
 
-// Health check
+// Lightweight liveness check for container platforms (Railway/Render)
+app.get("/healthz", (req, res) => {
+  res.status(200).json({ ok: true });
+});
+
+// Health check (includes DB check)
 app.get("/api/health", async (req, res) => {
   try {
     const [rows] = await pool.query("SELECT 1 AS ok");
@@ -123,9 +120,9 @@ app.get("/api/health", async (req, res) => {
 });
 
 app.get("/", (req, res) => {
-  res.send("Diwanet backend is running.");
+  res.sendFile(path.join(__dirname, "..", "frontend", "index.html"));
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, "0.0.0.0", () => {
   console.log(`Diwanet server running on port ${PORT}`);
 });
